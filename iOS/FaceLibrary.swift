@@ -107,7 +107,10 @@ final class FaceLibrary: NSObject, ObservableObject {
 
     func importFile(at url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            removeInboxCopy(url)
+        }
         let fileName = url.lastPathComponent
         if ["otf", "ttf"].contains(url.pathExtension.lowercased()) {
             importFont(at: url, fileName: fileName)
@@ -136,6 +139,22 @@ final class FaceLibrary: NSObject, ObservableObject {
             message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: detail)
         } catch {
             message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: error.localizedDescription)
+        }
+    }
+
+    /// 「DIALBOX で開く」で届いたファイルは、アプリの受信箱（Documents/Inbox）に写しが作られる。
+    /// 読み終えたら消す（消さないと、取り込むたびに写しがたまっていく）。利用者が選んだ元のファイルには触らない
+    private func removeInboxCopy(_ url: URL) {
+        let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Inbox", isDirectory: true).standardizedFileURL.path + "/"
+        guard url.standardizedFileURL.path.hasPrefix(inbox) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            // 取り込みの結果のお知らせが出ている時は、そちらを優先して残す
+            if message == nil {
+                message = LibraryMessage(title: "取り込み用の写しを消せませんでした", detail: error.localizedDescription)
+            }
         }
     }
 

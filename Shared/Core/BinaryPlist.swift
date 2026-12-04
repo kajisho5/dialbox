@@ -26,6 +26,8 @@ public enum BinaryPlistError: Error, Equatable {
     case truncated
     case badObject(marker: UInt8)
     case tooDeep
+    /// 部品をたどる回数が多すぎる（同じ部品を何度も指して、読む量を爆発させる形のファイル）
+    case tooComplex
 }
 
 public struct BinaryPlistReader {
@@ -33,6 +35,9 @@ public struct BinaryPlistReader {
     private var offsets: [Int] = []
     private var refSize = 0
     private static let maxDepth = 64
+    /// 部品をたどる回数の上限。実物の .clock2 は 10 回ほどなので、十分に余裕がある
+    private static let maxVisits = 100_000
+    private var visits = 0
 
     public init(data: Data) { self.bytes = [UInt8](data) }
 
@@ -70,8 +75,10 @@ public struct BinaryPlistReader {
         return (try uint(at: pos + 2, size: size), pos + 2 + size)
     }
 
-    private func object(_ index: Int, depth: Int) throws -> PlistValue {
+    private mutating func object(_ index: Int, depth: Int) throws -> PlistValue {
         guard depth < Self.maxDepth else { throw BinaryPlistError.tooDeep }
+        visits += 1
+        guard visits <= Self.maxVisits else { throw BinaryPlistError.tooComplex }
         guard index >= 0, index < offsets.count else { throw BinaryPlistError.truncated }
         let pos = offsets[index]
         guard pos < bytes.count else { throw BinaryPlistError.truncated }
@@ -123,7 +130,12 @@ public struct BinaryPlistReader {
         case 0xA:
             let (n, start) = try count(at: pos, low: low)
             guard n <= (bytes.count - start) / refSize else { throw BinaryPlistError.truncated }
-            return .array(try (0..<n).map { try object(try uint(at: start + $0 * refSize, size: refSize), depth: depth + 1) })
+            var items = [PlistValue]()
+            items.reserveCapacity(min(n, 1024))
+            for i in 0..<n {
+                items.append(try object(try uint(at: start + i * refSize, size: refSize), depth: depth + 1))
+            }
+            return .array(items)
         case 0xD:
             let (n, start) = try count(at: pos, low: low)
             guard n <= (bytes.count - start) / (refSize * 2) else { throw BinaryPlistError.truncated }

@@ -31,7 +31,9 @@ public enum ClockMath {
     /// 満ち欠けを横一列のコマ送り画像のコマ番号に直す（0 番が新月）
     public static func moonFrame(_ date: Date, frames: Int) -> Int {
         guard frames > 0 else { return 0 }
-        return Int((moonPhase(date) * Double(frames)).rounded()) % frames
+        // 掛け算の結果が整数に収まらないほど大きいコマ数でも落ちないよう、先に上限をかける
+        let count = min(frames, 1_000_000)
+        return Int((moonPhase(date) * Double(count)).rounded()) % count
     }
 
     /// 文字盤の基準サイズを、画面に切れずに収める倍率

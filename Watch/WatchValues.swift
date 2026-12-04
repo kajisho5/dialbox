@@ -21,6 +21,8 @@ final class WatchValues: ObservableObject {
     func run(needsHealth: Bool) async {
         WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
         var healthReady = false
+        // 前に出していた文字盤のお知らせを残さない
+        healthProblem = nil
         if needsHealth {
             if HKHealthStore.isHealthDataAvailable() {
                 do {
