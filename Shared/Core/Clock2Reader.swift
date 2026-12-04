@@ -18,6 +18,10 @@ public enum Clock2Error: Error, Equatable {
 /// - layerSettings が部品の並び（下から上）。画像とフォントは imageLayerSetting.imageData に Base64 で入る。
 public enum Clock2Reader {
     static let fullScreenFamily = 999
+    /// コマ送り画像のコマ数と、数字のリングの個数の上限。
+    /// おかしな値のファイルで、描くたびに何億回も回って固まるのを防ぐ
+    static let maxFrames = 64
+    static let maxRingItems = 60
 
     public static func read(_ data: Data) throws -> ParsedFace {
         var reader = BinaryPlistReader(data: data)
@@ -118,7 +122,7 @@ public enum Clock2Reader {
                 }
                 guard storeImage() else { continue }
                 layer.kind = .imageStrip
-                layer.frames = max(1, int(strip["framesForAnimation"]))
+                layer.frames = min(maxFrames, max(1, int(strip["framesForAnimation"])))
 
             case "hand":
                 let hand = raw["handLayerSetting"] as? [String: Any] ?? [:]
@@ -183,7 +187,7 @@ public enum Clock2Reader {
                 }
                 layer.kind = .numberRing
                 layer.font = fontSpec()
-                layer.ring = NumberRingSpec(count: max(1, int(ring["numItems"])),
+                layer.ring = NumberRingSpec(count: min(maxRingItems, max(1, int(ring["numItems"]))),
                                             square: (ring["renderShape"] as? String) == "square",
                                             paddingScale: ring["paddingScale"] == nil ? 1 : double(ring["paddingScale"]),
                                             itemScale: ring["itemScale"] == nil ? 1 : double(ring["itemScale"]))

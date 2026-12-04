@@ -30,3 +30,24 @@ jobs:
       runner: macos-26
       pre_build: scripts/get-xcodegen.sh && /tmp/xcodegen/bin/xcodegen generate
     secrets: inherit
+
+  # 公開リポでは、60 日間うごきが無いと「毎月の自動実行」が GitHub に止められる
+  # （https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows）。
+  # 止まると 90 日の期限切れを防げなくなるので、毎月の送り直しのたびに日付を 1 行書きこんで、うごきを作る。
+  keepalive:
+    if: github.event_name == 'schedule'
+    needs: ios
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: 送り直した日を書きこむ
+        run: |
+          date -u +"%Y-%m-%d 毎月の送り直し" > .github/last-monthly-build.txt
+          git config user.name "SEVENTHWELL"
+          git config user.email "info@seventh-well.com"
+          git add .github/last-monthly-build.txt
+          git commit -m "毎月の送り直しの日付を記録"
+          git push
