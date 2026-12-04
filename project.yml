@@ -10,7 +10,7 @@ options:
 # iPhone・Watch・戻るボタンの 3 つで同じ番号にする（App Store Connect の決まり）。ビルド番号は runway が自動で上げる
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
@@ -50,6 +50,11 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [io.github.kajisho5.dialbox.clock2]
+          # 文字盤ファイルに入っていないフォントを、あとから足すため
+          - CFBundleTypeName: フォント
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.opentype-font, public.truetype-ttf-font]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.kajisho5.dialbox

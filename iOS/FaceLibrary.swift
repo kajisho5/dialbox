@@ -19,6 +19,15 @@ struct LibraryItem: Identifiable, Codable, Equatable {
     var substitutedFonts: [String] { notes.filter { $0.kind == .missingFont }.map(\.detail) }
 }
 
+/// 利用者が取り込んだフォント 1 つぶんの、一覧に出す情報
+struct FontItem: Identifiable, Codable, Equatable {
+    /// 保存したファイル名
+    var id: String
+    var displayName: String
+    /// このフォントを指す名前（PostScript 名、ファミリー名など）
+    var names: [String]
+}
+
 struct LibraryMessage: Identifiable {
     let id = UUID()
     let title: String
@@ -38,6 +47,7 @@ enum WatchLink: Equatable {
 @MainActor
 final class FaceLibrary: NSObject, ObservableObject {
     @Published private(set) var items: [LibraryItem] = []
+    @Published private(set) var fonts: [FontItem] = []
     @Published var message: LibraryMessage?
     @Published private(set) var watchLink: WatchLink = .checking
 
@@ -52,6 +62,10 @@ final class FaceLibrary: NSObject, ObservableObject {
             if FileManager.default.fileExists(atPath: indexURL.path) {
                 items = try JSONDecoder().decode([LibraryItem].self, from: try Data(contentsOf: indexURL))
             }
+            try FileManager.default.createDirectory(at: fontsFolder, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: fontsIndexURL.path) {
+                fonts = try JSONDecoder().decode([FontItem].self, from: try Data(contentsOf: fontsIndexURL))
+            }
         } catch {
             message = LibraryMessage(title: "保存してある文字盤を読めません", detail: error.localizedDescription)
         }
@@ -65,6 +79,9 @@ final class FaceLibrary: NSObject, ObservableObject {
 
     private var indexURL: URL { folder.appendingPathComponent("index.json") }
     private func packageURL(_ id: String) -> URL { folder.appendingPathComponent(id).appendingPathExtension(Wire.fileExtension) }
+
+    private var fontsFolder: URL { folder.appendingPathComponent("fonts", isDirectory: true) }
+    private var fontsIndexURL: URL { fontsFolder.appendingPathComponent("index.json") }
 
     private func saveIndex() {
         do {
@@ -92,9 +109,15 @@ final class FaceLibrary: NSObject, ObservableObject {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let fileName = url.lastPathComponent
+        if ["otf", "ttf"].contains(url.pathExtension.lowercased()) {
+            importFont(at: url, fileName: fileName)
+            return
+        }
         do {
             let parsed = try Clock2Reader.read(try Data(contentsOf: url))
-            let package = FacePackager.package(parsed)
+            var package = FacePackager.package(parsed)
+            // 文字盤ファイルに入っていないフォントを、取り込み済みのフォントから補う
+            package.apply(fonts: try userFonts())
             try package.encoded().write(to: packageURL(package.document.id), options: .atomic)
             let item = LibraryItem(id: package.document.id, name: package.document.name,
                                    layerCount: package.document.layers.count, notes: package.document.notes,
@@ -113,6 +136,69 @@ final class FaceLibrary: NSObject, ObservableObject {
             message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: detail)
         } catch {
             message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: error.localizedDescription)
+        }
+    }
+
+    // MARK: - フォント
+
+    /// 取り込み済みのフォントを、実データつきで読み出す
+    private func userFonts() throws -> [UserFont] {
+        try fonts.map { item in
+            UserFont(names: item.names, fileExtension: (item.id as NSString).pathExtension,
+                     data: try Data(contentsOf: fontsFolder.appendingPathComponent(item.id)))
+        }
+    }
+
+    private func importFont(at url: URL, fileName: String) {
+        do {
+            let data = try Data(contentsOf: url)
+            guard let ext = AssetKind.fontExtension(of: data), ext != "ttc", let info = FontInspector.names(of: data) else {
+                message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: "フォントとして読めません。.otf か .ttf のファイルに対応しています。")
+                return
+            }
+            let item = FontItem(id: FontNames.normalize(info.display) + "." + ext, displayName: info.display, names: info.all)
+            try data.write(to: fontsFolder.appendingPathComponent(item.id), options: .atomic)
+            if let index = fonts.firstIndex(where: { $0.id == item.id }) { fonts[index] = item } else { fonts.append(item) }
+            try JSONEncoder().encode(fonts).write(to: fontsIndexURL, options: .atomic)
+            let updated = try reapplyFonts()
+            message = LibraryMessage(
+                title: "フォント「\(item.displayName)」を取り込みました",
+                detail: updated.isEmpty
+                    ? "このフォントを使う文字盤は、いまはありません。あとで取り込む文字盤にも自動で使います。"
+                    : "\(updated.joined(separator: "、")) に反映して、Watch に送り直します。")
+        } catch {
+            message = LibraryMessage(title: "「\(fileName)」を取り込めませんでした", detail: error.localizedDescription)
+        }
+    }
+
+    /// 取り込み済みの文字盤に、フォントを当て直す。変わった文字盤は Watch に送り直す
+    /// - Returns: 変わった文字盤の名前
+    private func reapplyFonts() throws -> [String] {
+        let available = try userFonts()
+        var updated: [String] = []
+        for index in items.indices {
+            let id = items[index].id
+            var package = try FacePackage.decode(try Data(contentsOf: packageURL(id)))
+            guard !package.apply(fonts: available).isEmpty else { continue }
+            try package.encoded().write(to: packageURL(id), options: .atomic)
+            items[index].notes = package.document.notes
+            loaded[id] = nil
+            updated.append(items[index].name)
+            send(id)
+        }
+        saveIndex()
+        return updated
+    }
+
+    /// 取り込んだフォントを消す。すでにそのフォントを当てた文字盤は、そのままの見た目で残る
+    func deleteFont(_ id: String) {
+        do {
+            let file = fontsFolder.appendingPathComponent(id)
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+            fonts.removeAll { $0.id == id }
+            try JSONEncoder().encode(fonts).write(to: fontsIndexURL, options: .atomic)
+        } catch {
+            message = LibraryMessage(title: "フォントを消せません", detail: error.localizedDescription)
         }
     }
 
