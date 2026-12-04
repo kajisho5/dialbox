@@ -161,7 +161,9 @@ final class FaceLibrary: NSObject, ObservableObject {
 
     private func finishImport(_ result: Result<(FacePackage, Data), Error>, fileName: String) {
         do {
-            let (package, encoded) = try result.get()
+            var (package, encoded) = try result.get()
+            // 裏で読んでいる間にフォントが取り込まれた場合（文字盤とフォントを一緒に選んだ時など）に備えて、もう一度当てる
+            if !package.apply(fonts: try userFonts()).isEmpty { encoded = try package.encoded() }
             try encoded.write(to: packageURL(package.document.id), options: .atomic)
             let item = LibraryItem(id: package.document.id, name: package.document.name,
                                    layerCount: package.document.layers.count, notes: package.document.notes,
