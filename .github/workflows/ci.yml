@@ -1,0 +1,49 @@
+# 変更のたびに動く確認。1) 読み取りと計算の試験（Linux） 2) アプリが組み立てられるか（Mac、署名なし）
+name: ci
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: 試験用の架空ファイルが作り直しても同じ読み取り結果になること
+        run: python3 tools/make_fixture.py Tests/DialboxCoreTests/Fixtures
+      - name: 試験
+        run: swift --version && swift test
+
+  app-build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: プロジェクトを作る
+        run: scripts/get-xcodegen.sh && /tmp/xcodegen/bin/xcodegen generate
+      - name: watchOS の開発キットを確かめる
+        run: |
+          xcodebuild -version
+          if ! xcodebuild -showsdks | grep -q -- "-sdk watchsimulator"; then xcodebuild -downloadPlatform watchOS; fi
+      - name: 組み立てる（シミュレーター向け、署名なし）
+        run: |
+          set -o pipefail
+          # -sdk は付けない（付けると Watch アプリまで iPhone 用の開発キットで組み立てようとする）
+          xcodebuild -project Dialbox.xcodeproj -scheme Dialbox -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -n 80; tail -n 40 build.log; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -n 40 || true
+          tail -n 3 build.log
+          test -d build/Build/Products/Debug-iphonesimulator/Dialbox.app/Watch/DialboxWatch.app
+          test -d build/Build/Products/Debug-iphonesimulator/Dialbox.app/Watch/DialboxWatch.app/PlugIns/DialboxWatchWidget.appex
+          plutil -p build/Build/Products/Debug-iphonesimulator/Dialbox.app/Info.plist

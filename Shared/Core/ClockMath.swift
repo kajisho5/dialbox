@@ -54,6 +54,27 @@ public enum ClockMath {
         return (sx * t, cy * t)
     }
 
+    /// 12 個の数字を四角く並べる時の位置（中心からの割合。x は横幅の半分、y は高さの半分に対する値）。
+    /// 0 番が 12 時、1 番が 1 時…。実物のサムネイル 1 枚から測った並びで、
+    /// 角の 4 か所は辺の途中（横 0.75、縦 0.56）に置かれていた。
+    public static let squareDial12: [(x: Double, y: Double)] = [
+        (0, -1), (0.75, -1), (1, -0.56), (1, 0), (1, 0.56), (0.75, 1),
+        (0, 1), (-0.75, 1), (-1, 0.56), (-1, 0), (-1, -0.56), (-0.75, -1),
+    ]
+
+    /// 数字のリングの i 番目（0 が 12 時の位置）に出す数字。12 個なら 12, 1, 2 … 11
+    public static func ringLabel(index: Int, count: Int) -> String {
+        guard count > 0 else { return "" }
+        let n = index % count
+        return String(n == 0 ? count : n)
+    }
+
+    /// 電池やカロリーの値を 0〜1 の進み具合に直す。目標が無い・0 以下の時は 0
+    public static func progress(value: Double?, goal: Double?) -> Double {
+        guard let value, let goal, goal > 0, value.isFinite else { return 0 }
+        return min(1, max(0, value / goal))
+    }
+
     /// #RRGGBB か #RRGGBBAA を 0〜1 の 4 つの数に直す。読めなければ nil
     public static func rgba(_ hex: String) -> (r: Double, g: Double, b: Double, a: Double)? {
         var s = hex

@@ -62,6 +62,33 @@ final class ClockMathTests: XCTestCase {
         XCTAssertEqual(round.x, 80, accuracy: 1e-9)
     }
 
+    func testRingLabelsAndSquareDial() {
+        XCTAssertEqual((0..<12).map { ClockMath.ringLabel(index: $0, count: 12) }, ["12", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"])
+        XCTAssertEqual(ClockMath.ringLabel(index: 0, count: 0), "")
+        XCTAssertEqual(ClockMath.squareDial12.count, 12)
+        // 左右対称になっていること（1 時と 11 時、4 時と 8 時）
+        XCTAssertEqual(ClockMath.squareDial12[1].x, -ClockMath.squareDial12[11].x)
+        XCTAssertEqual(ClockMath.squareDial12[4].y, ClockMath.squareDial12[8].y)
+    }
+
+    func testProgress() {
+        XCTAssertEqual(ClockMath.progress(value: 150, goal: 300), 0.5)
+        XCTAssertEqual(ClockMath.progress(value: 900, goal: 300), 1)
+        XCTAssertEqual(ClockMath.progress(value: -5, goal: 300), 0)
+        XCTAssertEqual(ClockMath.progress(value: nil, goal: 300), 0)
+        XCTAssertEqual(ClockMath.progress(value: 10, goal: 0), 0)
+        XCTAssertEqual(ClockMath.progress(value: .nan, goal: 10), 0)
+    }
+
+    func testPackageRoundTrip() throws {
+        let document = FaceDocument(id: "a", name: "NORTHFIELD", layers: [FaceLayer(kind: .image, width: 199, height: 242, asset: "L0.png")], notes: [FaceNote(.missingFont, "Missing-Font")])
+        let package = FacePackage(document: document, assets: ["L0.png": Data([1, 2, 3])])
+        XCTAssertEqual(try FacePackage.decode(try package.encoded()), package)
+        XCTAssertThrowsError(try FacePackage.decode(Data([0, 1, 2]))) { XCTAssertEqual($0 as? FacePackage.PackageError, .broken) }
+        var newer = package; newer.format = 99
+        XCTAssertThrowsError(try FacePackage.decode(try newer.encoded())) { XCTAssertEqual($0 as? FacePackage.PackageError, .newerFormat(99)) }
+    }
+
     func testHexColors() {
         let c = ClockMath.rgba("#FF5A1F80")!
         XCTAssertEqual(c.r, 1, accuracy: 1e-9); XCTAssertEqual(c.g, 90.0 / 255, accuracy: 1e-9)
