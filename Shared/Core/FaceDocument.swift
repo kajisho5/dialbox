@@ -64,7 +64,7 @@ public struct HandSpec: Codable, Equatable, Sendable {
     /// true なら画像の針、false なら線で描く針
     public var isImage: Bool
     public var vectorStyle: String
-    /// 秒針をなめらかに動かすか（false は 1 秒ごと）
+    /// 少しずつ動かすか。秒針なら「なめらか」、分針なら「秒に合わせて進む」。false は秒針が 1 秒ごと、分針が 1 分ごと
     public var smooth: Bool
     public init(unit: HandUnit, isImage: Bool, vectorStyle: String, smooth: Bool) {
         self.unit = unit; self.isImage = isImage; self.vectorStyle = vectorStyle; self.smooth = smooth

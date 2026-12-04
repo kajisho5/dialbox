@@ -135,12 +135,15 @@ public enum Clock2Reader {
                 }
                 let isImage = (hand["format"] as? String) == "image"
                 if isImage { guard storeImage() else { continue } }
-                let second = raw["secondHandLayerSetting"] as? [String: Any] ?? [:]
+                // 針の動き方。秒針は「なめらか／1 秒ごと」、分針は「秒に合わせて少しずつ／1 分ごと」。
+                // 時針はいつも少しずつ動かす。指定が無いファイル（古いスキーマ）は、少しずつ動く方にする
+                let settingKey = unit == .minute ? "minuteHandLayerSetting" : "secondHandLayerSetting"
+                let animation = (raw[settingKey] as? [String: Any])?["animationFormat"] as? String ?? "smooth"
                 layer.kind = .hand
                 layer.tint = isImage && bool(hand["useTint"] ?? image["useTint"])
                 layer.hand = HandSpec(unit: unit, isImage: isImage,
                                       vectorStyle: hand["vectorStyle"] as? String ?? "rounded",
-                                      smooth: (second["animationFormat"] as? String ?? "smooth") == "smooth")
+                                      smooth: unit == .hour || animation != "step")
 
             case "date":
                 let date = raw["dateLayerSetting"] as? [String: Any] ?? [:]

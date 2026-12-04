@@ -15,7 +15,7 @@ final class Clock2ReaderTests: XCTestCase {
         XCTAssertNotNil(face.thumbnail)
         // 非表示・見出し・未対応（天気）の 3 つは並びに入らない
         XCTAssertEqual(face.document.layers.map(\.kind), [
-            .image, .imageStrip, .date, .date, .text, .hand, .hand, .numberRing, .dataLabel, .dataRing, .moonIcon, .shape,
+            .image, .imageStrip, .date, .date, .text, .hand, .hand, .hand, .numberRing, .dataLabel, .dataRing, .moonIcon, .shape,
         ])
     }
 
@@ -44,19 +44,21 @@ final class Clock2ReaderTests: XCTestCase {
 
         XCTAssertEqual(layers[5].hand, HandSpec(unit: .hour, isImage: true, vectorStyle: "rounded", smooth: true))
         XCTAssertEqual(layers[5].width, 221)
-        XCTAssertEqual(layers[6].hand, HandSpec(unit: .second, isImage: false, vectorStyle: "classic", smooth: false))
-        XCTAssertEqual(layers[6].colorHex, "#FF5A1FFF")
-        XCTAssertNil(layers[6].asset)
+        // 分針は「1 分ごと」の指定。秒針の指定（なめらか）には引きずられない
+        XCTAssertEqual(layers[6].hand, HandSpec(unit: .minute, isImage: false, vectorStyle: "rounded", smooth: false))
+        XCTAssertEqual(layers[7].hand, HandSpec(unit: .second, isImage: false, vectorStyle: "classic", smooth: false))
+        XCTAssertEqual(layers[7].colorHex, "#FF5A1FFF")
+        XCTAssertNil(layers[7].asset)
 
-        XCTAssertEqual(layers[7].ring, NumberRingSpec(count: 12, square: true, paddingScale: 0.8, itemScale: 1))
-        XCTAssertEqual(layers[8].dataSource, .steps)
+        XCTAssertEqual(layers[8].ring, NumberRingSpec(count: 12, square: true, paddingScale: 0.8, itemScale: 1))
+        XCTAssertEqual(layers[9].dataSource, .steps)
         // フォントの実データは日付の部品にだけ入っている。同じ名前なら使い回す
-        XCTAssertEqual(layers[8].font?.asset, "L2.ttf")
-        XCTAssertEqual(layers[9].dataSource, .battery)
-        XCTAssertEqual(layers[9].rotation, 210)
-        XCTAssertEqual(layers[9].arc?.sweep, 120)
-        XCTAssertEqual(layers[9].arc?.thickness, 50)
-        XCTAssertEqual(layers[11].shape?.type, "circle")
+        XCTAssertEqual(layers[9].font?.asset, "L2.ttf")
+        XCTAssertEqual(layers[10].dataSource, .battery)
+        XCTAssertEqual(layers[10].rotation, 210)
+        XCTAssertEqual(layers[10].arc?.sweep, 120)
+        XCTAssertEqual(layers[10].arc?.thickness, 50)
+        XCTAssertEqual(layers[12].shape?.type, "circle")
     }
 
     func testAssetsAreExtracted() throws {

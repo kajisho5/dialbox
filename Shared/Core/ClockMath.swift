@@ -3,7 +3,7 @@ import Foundation
 /// 時刻から針の角度などを出す計算。画面を持たないので、どの機械でも試験できる。
 public enum ClockMath {
     /// 針の角度（12 時の向きを 0 度、時計回り）
-    /// - Parameter smooth: 秒針をなめらかに動かすか。false なら 1 秒ごとに進む
+    /// - Parameter smooth: 少しずつ動かすか。false なら、秒針は 1 秒ごと、分針は 1 分ごとに進む（時針には効かない）
     public static func handAngle(_ unit: HandUnit, date: Date, calendar: Calendar, smooth: Bool = true) -> Double {
         let c = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
         let hour = Double(c.hour ?? 0), minute = Double(c.minute ?? 0), second = Double(c.second ?? 0)
@@ -12,7 +12,7 @@ public enum ClockMath {
         case .hour:
             return (hour.truncatingRemainder(dividingBy: 12) + minute / 60 + second / 3600) * 30
         case .minute:
-            return (minute + second / 60) * 6
+            return (minute + (smooth ? second / 60 : 0)) * 6
         case .second:
             return (second + (smooth ? fraction : 0)) * 6
         }

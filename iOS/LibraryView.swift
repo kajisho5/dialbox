@@ -50,13 +50,31 @@ struct LibraryView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): urls.forEach { library.importFile(at: $0) }
-                case .failure(let error): library.message = LibraryMessage(title: "ファイルを開けません", detail: error.localizedDescription)
+                case .failure(let error): library.post("ファイルを開けません", error.localizedDescription)
                 }
             }
             .sheet(isPresented: $showingHowTo) { HowToView() }
             .sheet(isPresented: $showingFonts) { FontListView().environmentObject(library) }
             .alert(item: $library.message) { message in
                 Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK")))
+            }
+            // お知らせを閉じたら、順番待ちの次のお知らせを出す
+            .onChange(of: library.message?.id) { _, current in
+                if current == nil { library.showNextMessage() }
+            }
+            .overlay(alignment: .bottom) {
+                if library.importing > 0 {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("取り込み中…")
+                            .font(.subheadline)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Theme.line)
+                    .padding(.bottom, 24)
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         .preferredColorScheme(.dark)
