@@ -89,6 +89,39 @@ final class ClockMathTests: XCTestCase {
         XCTAssertThrowsError(try FacePackage.decode(try newer.encoded())) { XCTAssertEqual($0 as? FacePackage.PackageError, .newerFormat(99)) }
     }
 
+    func testFontNameMatching() {
+        XCTAssertEqual(FontNames.normalize("Azonix-Regular"), "azonixregular")
+        XCTAssertEqual(FontNames.normalize("Cape_Corn"), "capecorn")
+        let font = UserFont(names: ["Azonix", "Azonix Regular", ""], fileExtension: "otf", data: Data([1]))
+        XCTAssertTrue(font.matches("AzonixRegular"))
+        XCTAssertTrue(font.matches("azonix"))
+        XCTAssertFalse(font.matches("Azonix Bold"))
+        XCTAssertFalse(font.matches(""))
+    }
+
+    func testApplyUserFonts() {
+        let missing = FontSpec(name: "AzonixRegular", asset: nil, size: 16, uppercase: false)
+        let embedded = FontSpec(name: "Northfield-Numbers", asset: "L2.ttf", size: 13, uppercase: false)
+        let document = FaceDocument(id: "a", name: "NORTHFIELD", layers: [
+            FaceLayer(kind: .date, width: 1, height: 1, font: missing, dateFormat: "dd"),
+            FaceLayer(kind: .numberRing, width: 1, height: 1, font: missing),
+            FaceLayer(kind: .date, width: 1, height: 1, font: embedded, dateFormat: "dd"),
+            FaceLayer(kind: .text, width: 1, height: 1, font: FontSpec(name: "Other", asset: nil, size: 1, uppercase: false), string: "N"),
+        ], notes: [FaceNote(.missingFont, "AzonixRegular"), FaceNote(.missingFont, "Other"), FaceNote(.unsupportedLayer, "天気")])
+        var package = FacePackage(document: document, assets: ["L2.ttf": Data([9])])
+        let azonix = UserFont(names: ["Azonix", "Azonix Regular"], fileExtension: "otf", data: Data([1, 2, 3]))
+
+        XCTAssertEqual(package.apply(fonts: [azonix]), ["AzonixRegular"])
+        XCTAssertEqual(package.document.layers[0].font?.asset, "F-azonixregular.otf")
+        XCTAssertEqual(package.document.layers[1].font?.asset, "F-azonixregular.otf")
+        XCTAssertEqual(package.document.layers[2].font?.asset, "L2.ttf")          // 入っていたフォントは変えない
+        XCTAssertNil(package.document.layers[3].font?.asset)                       // 合うものが無い
+        XCTAssertEqual(package.assets["F-azonixregular.otf"], Data([1, 2, 3]))
+        XCTAssertEqual(package.document.notes, [FaceNote(.missingFont, "Other"), FaceNote(.unsupportedLayer, "天気")])
+        // もう一度当てても何も変わらない
+        XCTAssertEqual(package.apply(fonts: [azonix]), [])
+    }
+
     func testHexColors() {
         let c = ClockMath.rgba("#FF5A1F80")!
         XCTAssertEqual(c.r, 1, accuracy: 1e-9); XCTAssertEqual(c.g, 90.0 / 255, accuracy: 1e-9)

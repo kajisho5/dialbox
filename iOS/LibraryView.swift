@@ -6,6 +6,7 @@ struct LibraryView: View {
     @EnvironmentObject private var library: FaceLibrary
     @State private var importing = false
     @State private var showingHowTo = false
+    @State private var showingFonts = false
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,12 @@ struct LibraryView: View {
             .navigationDestination(for: String.self) { FaceDetailView(id: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("使い方") { showingHowTo = true }
+                    Menu {
+                        Button("使い方") { showingHowTo = true }
+                        Button("フォント") { showingFonts = true }
+                    } label: {
+                        Label("メニュー", systemImage: "ellipsis.circle")
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { importing = true } label: { Label("取り込む", systemImage: "plus") }
@@ -48,6 +54,7 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $showingHowTo) { HowToView() }
+            .sheet(isPresented: $showingFonts) { FontListView().environmentObject(library) }
             .alert(item: $library.message) { message in
                 Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK")))
             }
@@ -133,7 +140,7 @@ private struct EmptyLibraryView: View {
         VStack(spacing: 14) {
             Text("文字盤がまだありません")
                 .font(.title3.weight(.semibold))
-            Text("Clockology の .clock2 ファイルを取り込むと、Apple Watch に送って表示できます。ファイルアプリで .clock2 を長押し →「共有」→「DIALBOX」でも取り込めます。")
+            Text("Clockology の .clock2 ファイルを取り込むと、Apple Watch に送って表示できます。フォント（.otf / .ttf）も同じ所から取り込めます。ファイルアプリで .clock2 を長押し →「共有」→「DIALBOX」でも取り込めます。")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)

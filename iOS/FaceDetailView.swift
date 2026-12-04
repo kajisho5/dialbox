@@ -38,7 +38,8 @@ struct FaceDetailView: View {
                         section("表示できない部品", item.unsupported)
                     }
                     if !item.substitutedFonts.isEmpty {
-                        section("別のフォントで代用", item.substitutedFonts.map { "\($0)（ファイルに入っていないため、標準のフォントで表示）" })
+                        section("別のフォントで代用", item.substitutedFonts.map { "\($0)（ファイルに入っていないため、標準のフォントで表示）" }
+                                + ["同じ名前のフォントファイル（.otf / .ttf）を一覧の「＋」から取り込むと、その書体で表示します。"])
                     }
                     if item.needsHealth {
                         section("ヘルスケア", ["歩数・距離・カロリーを出すために、Watch で読み取りの許可を求めます。iPhone のプレビューでは「--」と出ます。"])
