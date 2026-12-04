@@ -1,0 +1,32 @@
+# DIALBOX（iPhone ＋ Apple Watch）を kajisho5/runway 経由で TestFlight に送る（Mac は使わない）。
+# 動かし方: Actions → testflight → Run workflow（iPhone の GitHub アプリからでも可）。
+# 先に必要なもの: Bundle ID の登録（済み）と、App Store Connect のアプリ記録。
+name: testflight
+
+on:
+  workflow_dispatch:
+  # testflight-request.txt に 1 行足して送ると TestFlight に出す（Claude の作業用）
+  push:
+    branches: [main, "claude/**"]
+    paths: [testflight-request.txt]
+  # TestFlight のアプリは送ってから 90 日で使えなくなるので、毎月 1 日に作り直して送り直す
+  schedule:
+    - cron: "17 18 1 * *"   # 日本時間で毎月 2 日の 3:17
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    # 署名の鍵を使うので、中身を確かめた runway のコミットに固定する
+    uses: kajisho5/runway/.github/workflows/apple-testflight.yml@e11d781c4225b24f8dc961cf10dc6fc85b8f1315 # main 2026-12-05
+    with:
+      bundle_id: io.github.kajisho5.dialbox
+      project: Dialbox.xcodeproj
+      scheme: Dialbox
+      # Watch アプリ（…dialbox.watchkitapp）と戻るボタン（…watchkitapp.widget）は iPhone アプリに入れて配る
+      extra_sdks: watchOS
+      xcode: "26"
+      runner: macos-26
+      pre_build: scripts/get-xcodegen.sh && /tmp/xcodegen/bin/xcodegen generate
+    secrets: inherit
