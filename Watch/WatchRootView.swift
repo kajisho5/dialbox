@@ -22,8 +22,12 @@ struct WatchRootView: View {
                     EmptyFaceView(problem: store.problem)
                 }
             }
-            // 右上に出るシステムの時刻を隠す（文字盤そのものが時計なので）
             .toolbar(.hidden, for: .navigationBar)
+            // 右上に出るシステムの時刻を隠す（文字盤そのものが時計なので）。文字盤えらびの間は出したままにする。
+            // 公開されている方法（toolbar と persistentSystemOverlays）では実機で消えなかったため、
+            // SwiftUI の説明書に載っていない _statusBarHidden を使う。自分用の配布なので使えるが、
+            // 将来の watchOS で効かなくなる可能性がある（https://developer.apple.com/forums/thread/858061）
+            ._statusBarHidden(store.current != nil && !picking)
         }
         .persistentSystemOverlays(.hidden)
         .task(id: store.current?.id) {
