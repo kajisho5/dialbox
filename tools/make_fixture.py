@@ -51,7 +51,7 @@ def face(schema):
         layer("itemRing", width=223, height=223, textLayerSetting={"fontName": "Missing-Font", "ptSize": 20},
               ringLayerSetting={"type": "numbers", "numItems": 12, "renderShape": "square", "paddingScale": 0.8, "itemScale": 1}),
         layer("dataLabel", yPos=65, dataLabelLayerSetting={"kind": "stepCount"},
-              textLayerSetting={"fontName": "Missing-Font", "ptSize": 12}),
+              textLayerSetting={"fontName": "Northfield-Numbers", "ptSize": 12}),   # フォントは日付の部品に入っている
         layer("dataRing", width=328, height=328, rotAngle=210,
               dataRingLayerSetting={"format": "battery", "endAngle": 120, "thickness": 50, "style": "flat",
                                     "startColorHex": "#FFFFFFFF", "endColorHex": "#FFFFFFFF", "backgroundColorHex": "#20202000"}),

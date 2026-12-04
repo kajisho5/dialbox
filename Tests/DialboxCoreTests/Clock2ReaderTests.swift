@@ -50,6 +50,8 @@ final class Clock2ReaderTests: XCTestCase {
 
         XCTAssertEqual(layers[7].ring, NumberRingSpec(count: 12, square: true, paddingScale: 0.8, itemScale: 1))
         XCTAssertEqual(layers[8].dataSource, .steps)
+        // フォントの実データは日付の部品にだけ入っている。同じ名前なら使い回す
+        XCTAssertEqual(layers[8].font?.asset, "L2.ttf")
         XCTAssertEqual(layers[9].dataSource, .battery)
         XCTAssertEqual(layers[9].rotation, 210)
         XCTAssertEqual(layers[9].arc?.sweep, 120)

@@ -220,6 +220,18 @@ public enum Clock2Reader {
             layers.append(layer)
         }
 
+        // 同じ名前のフォントが別の部品に入っていれば、それを使い回す（実物で、片方の部品にだけ入っている例があった）
+        var fontAssets = [String: String]()
+        for layer in layers {
+            if let font = layer.font, let asset = font.asset, !font.name.isEmpty { fontAssets[font.name] = asset }
+        }
+        for i in layers.indices {
+            if let font = layers[i].font, font.asset == nil, let shared = fontAssets[font.name] {
+                layers[i].font?.asset = shared
+            }
+        }
+        notes.removeAll { $0.kind == .missingFont && fontAssets[$0.detail] != nil }
+
         let document = FaceDocument(
             id: face["id"] as? String ?? UUID().uuidString,
             name: face["name"] as? String ?? "名前なし",
