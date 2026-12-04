@@ -1,0 +1,7 @@
+.build/
+*.xcodeproj
+DerivedData/
+.DS_Store
+# 文字盤の実物ファイルはリポに入れない（試験用の架空ファイルだけ例外）
+*.clock2
+!Tests/DialboxCoreTests/Fixtures/*.clock2

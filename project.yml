@@ -1,0 +1,128 @@
+# XcodeGen 2.46.0（https://github.com/yonaskolb/XcodeGen）: `xcodegen generate` で Dialbox.xcodeproj を作る。
+# プロジェクトファイルは CI の上で作るので、Mac なしで編集できる。
+name: Dialbox
+options:
+  bundleIdPrefix: io.github.kajisho5
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+# iPhone・Watch・戻るボタンの 3 つで同じ番号にする（App Store Connect の決まり）。ビルド番号は runway が自動で上げる
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  Dialbox:
+    type: application
+    platform: iOS
+    sources:
+      - path: iOS
+      - path: Shared
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        CFBundleExecutable: "$(EXECUTABLE_NAME)"
+        CFBundleName: "$(PRODUCT_NAME)"
+        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleDevelopmentRegion: ja
+        CFBundleLocalizations: [ja]
+        LSRequiresIPhoneOS: true
+        CFBundleDisplayName: DIALBOX
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        # .clock2 を「DIALBOX で開く」に出すための宣言。受け取ったファイルはアプリの中に写しを作って読む
+        LSSupportsOpeningDocumentsInPlace: false
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.kajisho5.dialbox.clock2
+            UTTypeDescription: Clockology の文字盤
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [clock2]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Clockology の文字盤
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [io.github.kajisho5.dialbox.clock2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kajisho5.dialbox
+        PRODUCT_NAME: Dialbox
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      # Watch アプリは iPhone アプリの中に入れて配る
+      - target: DialboxWatch
+
+  # Watch アプリ（WatchKit 拡張を持たない、1 つだけの SwiftUI アプリ）
+  DialboxWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+      - path: Shared
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        CFBundleExecutable: "$(EXECUTABLE_NAME)"
+        CFBundleName: "$(PRODUCT_NAME)"
+        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleDevelopmentRegion: ja
+        CFBundleLocalizations: [ja]
+        CFBundleDisplayName: DIALBOX
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: io.github.kajisho5.dialbox
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown]
+        NSHealthShareUsageDescription: 文字盤に歩数・歩いた距離・消費カロリーを表示するために読み取ります。
+        NSHealthUpdateUsageDescription: DIALBOX はヘルスケアに書き込みません。
+    entitlements:
+      path: Watch/DialboxWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kajisho5.dialbox.watchkitapp
+        PRODUCT_NAME: DialboxWatch
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: DialboxWatchWidget
+
+  # 純正の文字盤に置く「DIALBOX に戻る」ボタン
+  DialboxWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchWidget
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        CFBundleExecutable: "$(EXECUTABLE_NAME)"
+        CFBundleName: "$(PRODUCT_NAME)"
+        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleDevelopmentRegion: ja
+        CFBundleDisplayName: DIALBOX
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kajisho5.dialbox.watchkitapp.widget
+        PRODUCT_NAME: DialboxWatchWidget
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"]
+        SKIP_INSTALL: YES
