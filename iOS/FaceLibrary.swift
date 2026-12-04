@@ -48,7 +48,11 @@ enum WatchLink: Equatable {
 final class FaceLibrary: NSObject, ObservableObject {
     @Published private(set) var items: [LibraryItem] = []
     @Published private(set) var fonts: [FontItem] = []
+    /// いま出しているお知らせ。続けて起きたものは順番待ちに入れて、1 つずつ出す
     @Published var message: LibraryMessage?
+    private var waitingMessages: [LibraryMessage] = []
+    /// 取り込みの最中のファイルの数（画面に「取り込み中」を出すため）
+    @Published private(set) var importing = 0
     @Published private(set) var watchLink: WatchLink = .checking
 
     private let folder: URL
@@ -67,7 +71,7 @@ final class FaceLibrary: NSObject, ObservableObject {
                 fonts = try JSONDecoder().decode([FontItem].self, from: try Data(contentsOf: fontsIndexURL))
             }
         } catch {
-            message = LibraryMessage(title: "保存してある文字盤を読めません", detail: error.localizedDescription)
+            post("保存してある文字盤を読めません", error.localizedDescription)
         }
         if WCSession.isSupported() {
             WCSession.default.delegate = self
@@ -75,6 +79,17 @@ final class FaceLibrary: NSObject, ObservableObject {
         } else {
             watchLink = .unsupported
         }
+    }
+
+    func post(_ title: String, _ detail: String) {
+        let next = LibraryMessage(title: title, detail: detail)
+        if message == nil { message = next } else { waitingMessages.append(next) }
+    }
+
+    /// お知らせを閉じたあとに呼ぶ。順番待ちがあれば次を出す
+    func showNextMessage() {
+        guard message == nil, !waitingMessages.isEmpty else { return }
+        message = waitingMessages.removeFirst()
     }
 
     private var indexURL: URL { folder.appendingPathComponent("index.json") }
@@ -87,7 +102,7 @@ final class FaceLibrary: NSObject, ObservableObject {
         do {
             try JSONEncoder().encode(items).write(to: indexURL, options: .atomic)
         } catch {
-            message = LibraryMessage(title: "一覧を保存できません", detail: error.localizedDescription)
+            post("一覧を保存できません", error.localizedDescription)
         }
     }
 
@@ -106,22 +121,50 @@ final class FaceLibrary: NSObject, ObservableObject {
     // MARK: - 取り込み
 
     func importFile(at url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer {
-            if scoped { url.stopAccessingSecurityScopedResource() }
-            removeInboxCopy(url)
-        }
         let fileName = url.lastPathComponent
-        if ["otf", "ttf"].contains(url.pathExtension.lowercased()) {
-            importFont(at: url, fileName: fileName)
+        // ファイルを読む所までは、すぐに済ませる（選んだファイルを読める許可は、この関数の間しか続かない）
+        let scoped = url.startAccessingSecurityScopedResource()
+        let read = Result { try Data(contentsOf: url) }
+        if scoped { url.stopAccessingSecurityScopedResource() }
+        removeInboxCopy(url)
+        let data: Data
+        switch read {
+        case .success(let value): data = value
+        case .failure(let error):
+            post("「\(fileName)」を開けませんでした", error.localizedDescription)
             return
         }
+        if ["otf", "ttf"].contains(url.pathExtension.lowercased()) {
+            importFont(data, fileName: fileName)
+            return
+        }
+        let available: [UserFont]
+        do { available = try userFonts() } catch {
+            post("取り込んだフォントを読めません", error.localizedDescription)
+            return
+        }
+        // 読み取りと画像の縮小は時間がかかるので、画面を止めないよう裏で行う
+        importing += 1
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { () throws -> (FacePackage, Data) in
+                    var package = FacePackager.package(try Clock2Reader.read(data))
+                    // 文字盤ファイルに入っていないフォントを、取り込み済みのフォントから補う
+                    package.apply(fonts: available)
+                    return (package, try package.encoded())
+                }
+            }.value
+            self.importing -= 1
+            self.finishImport(result, fileName: fileName)
+        }
+    }
+
+    private func finishImport(_ result: Result<(FacePackage, Data), Error>, fileName: String) {
         do {
-            let parsed = try Clock2Reader.read(try Data(contentsOf: url))
-            var package = FacePackager.package(parsed)
-            // 文字盤ファイルに入っていないフォントを、取り込み済みのフォントから補う
-            package.apply(fonts: try userFonts())
-            try package.encoded().write(to: packageURL(package.document.id), options: .atomic)
+            var (package, encoded) = try result.get()
+            // 裏で読んでいる間にフォントが取り込まれた場合（文字盤とフォントを一緒に選んだ時など）に備えて、もう一度当てる
+            if !package.apply(fonts: try userFonts()).isEmpty { encoded = try package.encoded() }
+            try encoded.write(to: packageURL(package.document.id), options: .atomic)
             let item = LibraryItem(id: package.document.id, name: package.document.name,
                                    layerCount: package.document.layers.count, notes: package.document.notes,
                                    needsHealth: package.document.needsHealth, status: .waiting, addedAt: Date())
@@ -136,9 +179,9 @@ final class FaceLibrary: NSObject, ObservableObject {
             case .broken(let reason): detail = "ファイルが壊れています（\(reason)）。"
             case .noFullScreenFace: detail = "全画面の文字盤が入っていません。ウィジェット用のファイルの可能性があります。"
             }
-            message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: detail)
+            post("「\(fileName)」は読めませんでした", detail)
         } catch {
-            message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: error.localizedDescription)
+            post("「\(fileName)」は読めませんでした", error.localizedDescription)
         }
     }
 
@@ -151,10 +194,7 @@ final class FaceLibrary: NSObject, ObservableObject {
         do {
             try FileManager.default.removeItem(at: url)
         } catch {
-            // 取り込みの結果のお知らせが出ている時は、そちらを優先して残す
-            if message == nil {
-                message = LibraryMessage(title: "取り込み用の写しを消せませんでした", detail: error.localizedDescription)
-            }
+            post("取り込み用の写しを消せませんでした", error.localizedDescription)
         }
     }
 
@@ -168,11 +208,10 @@ final class FaceLibrary: NSObject, ObservableObject {
         }
     }
 
-    private func importFont(at url: URL, fileName: String) {
+    private func importFont(_ data: Data, fileName: String) {
         do {
-            let data = try Data(contentsOf: url)
             guard let ext = AssetKind.fontExtension(of: data), ext != "ttc", let info = FontInspector.names(of: data) else {
-                message = LibraryMessage(title: "「\(fileName)」は読めませんでした", detail: "フォントとして読めません。.otf か .ttf のファイルに対応しています。")
+                post("「\(fileName)」は読めませんでした", "フォントとして読めません。.otf か .ttf のファイルに対応しています。")
                 return
             }
             let item = FontItem(id: FontNames.normalize(info.display) + "." + ext, displayName: info.display, names: info.all)
@@ -180,13 +219,11 @@ final class FaceLibrary: NSObject, ObservableObject {
             if let index = fonts.firstIndex(where: { $0.id == item.id }) { fonts[index] = item } else { fonts.append(item) }
             try JSONEncoder().encode(fonts).write(to: fontsIndexURL, options: .atomic)
             let updated = try reapplyFonts()
-            message = LibraryMessage(
-                title: "フォント「\(item.displayName)」を取り込みました",
-                detail: updated.isEmpty
+            post("フォント「\(item.displayName)」を取り込みました", updated.isEmpty
                     ? "このフォントを使う文字盤は、いまはありません。あとで取り込む文字盤にも自動で使います。"
                     : "\(updated.joined(separator: "、")) に反映して、Watch に送り直します。")
         } catch {
-            message = LibraryMessage(title: "「\(fileName)」を取り込めませんでした", detail: error.localizedDescription)
+            post("「\(fileName)」を取り込めませんでした", error.localizedDescription)
         }
     }
 
@@ -217,7 +254,7 @@ final class FaceLibrary: NSObject, ObservableObject {
             fonts.removeAll { $0.id == id }
             try JSONEncoder().encode(fonts).write(to: fontsIndexURL, options: .atomic)
         } catch {
-            message = LibraryMessage(title: "フォントを消せません", detail: error.localizedDescription)
+            post("フォントを消せません", error.localizedDescription)
         }
     }
 
@@ -245,7 +282,7 @@ final class FaceLibrary: NSObject, ObservableObject {
                 try FileManager.default.removeItem(at: packageURL(id))
             }
         } catch {
-            message = LibraryMessage(title: "文字盤を消せません", detail: error.localizedDescription)
+            post("文字盤を消せません", error.localizedDescription)
             return
         }
         loaded[id] = nil
@@ -285,7 +322,7 @@ extension FaceLibrary: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let problem = error?.localizedDescription
         Task { @MainActor in
-            if let problem { self.message = LibraryMessage(title: "Watch とつながりません", detail: problem) }
+            if let problem { self.post("Watch とつながりません", problem) }
             self.refreshLink(session)
             if activationState == .activated, self.watchLink == .ready { self.resendStranded(session) }
         }

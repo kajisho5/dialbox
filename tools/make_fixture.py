@@ -45,6 +45,8 @@ def face(schema):
         layer("hand", width=221, height=284, imageLayerSetting={"imageData": b64(png(4, 40, (255, 255, 255, 255)))},
               handLayerSetting={"kind": "twelveHours", "format": "image", "useTint": False, "vectorStyle": "rounded"},
               secondHandLayerSetting={"animationFormat": "smooth"}),
+        layer("hand", handLayerSetting={"kind": "minute", "format": "vector", "vectorStyle": "rounded"},
+              minuteHandLayerSetting={"animationFormat": "step"}, secondHandLayerSetting={"animationFormat": "smooth"}),
         layer("hand", colorHex="#FF5A1FFF",
               handLayerSetting={"kind": "seconds", "format": "vector", "vectorStyle": "classic"},
               secondHandLayerSetting={"animationFormat": "step"}),

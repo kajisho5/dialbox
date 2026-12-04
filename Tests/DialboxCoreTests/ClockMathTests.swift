@@ -17,6 +17,14 @@ final class ClockMathTests: XCTestCase {
         XCTAssertEqual(ClockMath.handAngle(.second, date: date(10, 9, 45), calendar: utc), 270, accuracy: 1e-9)
     }
 
+    func testMinuteHandStep() {
+        // 「1 分ごと」の分針は、秒が進んでも動かない
+        XCTAssertEqual(ClockMath.handAngle(.minute, date: date(10, 15, 59), calendar: utc, smooth: false), 90, accuracy: 1e-9)
+        XCTAssertEqual(ClockMath.handAngle(.minute, date: date(10, 16, 0), calendar: utc, smooth: false), 96, accuracy: 1e-9)
+        // 時針は指定に関係なく少しずつ動く
+        XCTAssertEqual(ClockMath.handAngle(.hour, date: date(3, 30, 0), calendar: utc, smooth: false), 105, accuracy: 1e-9)
+    }
+
     func testSecondHandSmoothAndStep() {
         let half = date(10, 9, 21, nano: 500_000_000)
         XCTAssertEqual(ClockMath.handAngle(.second, date: half, calendar: utc, smooth: true), 129, accuracy: 1e-6)
